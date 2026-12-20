@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Merge Game Template</title>
+    
+        <style>
+    	    html * {
+    		    font-family: sans-serif;
+    		}
+    	
+            html, body {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+            }
+    
+            body {
+                display: flex;
+                flex-direction: column;
+            }
+    
+            #game-header {
+                height: 7%;
+                display: flex;
+                align-items: center;
+                justify-content: space-around;
+                padding: 0 7px;
+                box-sizing: border-box;
+                background: #efb;
+            }
+    
+            .resource {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-family: Arial, sans-serif;
+                font-size: 18px;
+                font-weight: bold;
+                color: #342;
+            }
+    
+            .resource img {
+                width: 32px;
+                height: 32px;
+                object-fit: contain;
+            }
+    
+            #scrollable {
+                height: 15%;
+                flex-shrink: 0;
+                overflow-x: auto;
+                display: flex;
+                align-items: center;
+                gap: 5px;
+            }
+    
+            #board-container {
+                height: 88%;
+                box-sizing: border-box;
+                padding: 2%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #894;
+            }
+    
+            @media (max-width: 1024px) {
+                #board-container {
+                    height: 78%;
+                    box-sizing: border-box;
+                    padding: 10%;
+                }
+    			.order-item {
+    				width: 48px;
+    				height: 48px;
+    			}
+            }
+    
+            #board {
+                display: block;
+                height: 100%;
+                width: auto;
+                aspect-ratio: 7 / 9;
+                background: #eeff80;
+                touch-action: none;
+                user-select: none;
+            }
+    
+            .order {
+                height: 100%;
+                display: flex;
+                align-items: center;
+                flex-shrink: 0;
+                padding: 0 24px 0 0;
+                box-sizing: border-box;
+            }
+    
+            .customer {
+                height: 100%;
+                width: auto;
+                object-fit: contain;
+                z-index: 1;
+                margin-right: -24px;
+            }
+    
+            .order-details {
+                height: 85%;
+                min-width: 10px;
+                padding: 8px 12px 8px 20px;
+                box-sizing: border-box;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: space-around;
+                gap: 4px;
+                background: #fffdf0;
+                border: 2px solid #e5dcae;
+                border-radius: 14px;
+                box-shadow: 0 3px 5px rgba(0, 0, 0, 0.15);
+            }
+    
+            .order-items {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+            }
+    
+            .order-item {
+                position: relative;
+                width: 30px;
+                height: 30px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #f1edda;
+                border-radius: 10px;
+            }
+    
+            .order-item img {
+                max-width: 90%;
+                max-height: 90%;
+                object-fit: contain;
+            }
+    
+            .order-item .available-tick {
+                position: absolute;
+                width: 22px;
+                height: 22px;
+                bottom: -5px;
+                right: -5px;
+                object-fit: contain;
+                z-index: 2;
+            }
+    
+            .order-reward {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 5px;
+                font-weight: bold;
+                font-size: 12px;
+                color: #8b6510;
+            }
+    
+            .order-reward img {
+                width: 24px;
+                height: 24px;
+                object-fit: contain;
+            }
+    
+            .serve-button {
+                border: none;
+                border-radius: 8px;
+                padding: 4px 18px;
+                background: #4caf50;
+                color: white;
+                font-weight: bold;
+                cursor: pointer;
+            }
+        </style>
+    </head>
+    <body>
+        <header id="game-header">
+            <div class="resource">
+                <img src="images/energy.png" alt="Energy">
+                <div>
+                    <span id="energy-amount"></span>
+                    <div id="energy-timer" style="font-size: 12px; font-weight: normal;">
+                        02:00
+                    </div>
+                </div>
+    		</div>
+               <div class="resource">
+                   <img src="images/coin1.png" alt="Coins">
+                   <span id="coin-amount"></span>
+               </div>
+    
+               <div class="resource">
+                   <img src="images/gem1.png" alt="Gems">
+                   <span id="gem-amount"></span>
+               </div>
+        </header>
+    
+        <div id="scrollable"></div>
+    
+        <div id="board-container">
+            <canvas id="board"></canvas>
+        </div>
+    
+        <script src="items.js"></script>
+        <script>
+            let coins = 0;
+            let gems = 0;
+            let items = {};
+            let maxLevelByCategory = {};
+    
+            let ordersList = [];
+    
+    
+            const sounds = {
+                merge: new Audio("sounds/merge.mp3"),
+                dispense: new Audio("sounds/dispense.mp3"),
+                coin: new Audio("sounds/cashregister.mp3")
+            };
+    
+            function playSound(name) {
+                sounds[name].currentTime = 0;
+                sounds[name].play();
+            }
+    
+            const energyAmount = document.getElementById("energy-amount");
+            const coinAmount = document.getElementById("coin-amount");
+            const gemAmount = document.getElementById("gem-amount");
+    
+            const energyTimer = document.getElementById("energy-timer");
+    
+            const MAX_ENERGY = 100;
+            const ENERGY_INTERVAL = 2 * 60 * 1000;
+    
+            let energy = Number(localStorage.getItem("energy")) || 100;
+    
+            let nextEnergyTime = Number(localStorage.getItem("nextEnergyTime")) || 0;
+    
+            function updateEnergy() {
+                const now = Date.now();
+    
+                if (energy < MAX_ENERGY) {
+    
+                    if (nextEnergyTime === 0) {
+                        nextEnergyTime = now + ENERGY_INTERVAL;
+                    }
+    
+                    while (now >= nextEnergyTime && energy < MAX_ENERGY) {
+                        energy++;
+                        nextEnergyTime += ENERGY_INTERVAL;
+                    }
+    
+                    if (energy === MAX_ENERGY) {
+                        nextEnergyTime = 0;
+                    }
+    
+                } else {
+                    nextEnergyTime = 0;
+                }
+    
+                localStorage.setItem("energy", energy);
+                localStorage.setItem("nextEnergyTime", nextEnergyTime);
+    
+                energyAmount.textContent = energy;
+    
+                if (energy < MAX_ENERGY) {
+                    const remaining = Math.max(0, nextEnergyTime - now);
+                    const totalSecs = Math.ceil(remaining / 1000);
+                    const minutes = Math.floor(totalSecs / 60);
+                    const seconds = totalSecs % 60;
+    
+                    energyTimer.textContent =
+                        String(minutes).padStart(2, "0") + ":" +
+                        String(seconds).padStart(2, "0");
+                } else {
+                    energyTimer.textContent = "MAX";
+                }
+            }
+    
+            setInterval(updateEnergy, 500);
+            updateEnergy();
+    
+            itemsData.forEach(item => {
+                items[item.Id] = item;
+    
+                if (!maxLevelByCategory[item.category] ||
+                    item.level > maxLevelByCategory[item.category]) {
+                    maxLevelByCategory[item.category] = item.level;
+                }
+            });
+    
+            generateOrder();
+            generateOrder();
+            generateOrder();
+    
+    
+            const cols = 7;
+            const rows = 9;
+    
+            const imgPath = "images/";
+    
+            let board = [
+                ["", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", ""],
+                ["", "", "", "", "", "", ""]
+            ];
+            let locked = [
+                [0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0],
+                [1, 0, 0, 0, 0, 0, 1],
+                [2, 1, 0, 0, 0, 1, 2],
+                [2, 2, 1, 0, 1, 2, 2]
+            ];
+    
+            const canvas = document.getElementById("board");
+            const ctx = canvas.getContext("2d");
+    
+            const images = {};
+    
+            let dragging = false;
+            let dragItem = 0;
+            let startRow = -1;
+            let startCol = -1;
+            let pointerX = 0;
+            let pointerY = 0;
+    
+            function loadImage(name) {
+                name = getBaseId(name);
+                if (!name || images[name]) return;
+    
+                const img = new Image();
+    
+                img.src = imgPath + name + ".png";
+    
+                img.onload = refreshCanvas;
+    
+                img.onerror = function() {
+                    console.error("Image not found: " + img.src);
+                };
+    
+                images[name] = img;
+            }
+    
+            function getCell(x, y) {
+    
+                const rect = canvas.getBoundingClientRect();
+    
+                const cellW = rect.width / cols;
+                const cellH = rect.height / rows;
+    
+                const col = Math.floor(x / cellW);
+                const row = Math.floor(y / cellH);
+    
+                if (row < 0 || row >= rows || col < 0 || col >= cols)
+                    return null;
+    
+                return {
+                    row,
+                    col
+                };
+            }
+    
+            function displayOrders() {
+                const scrollable = document.getElementById("scrollable");
+                scrollable.innerHTML = "";
+    
+                const boardCounts = {};
+    
+                board.forEach((row, r) => {
+                    row.forEach((cell, c) => {
+                        if (cell !== "" && locked[r][c] === 0) {
+                            const id = getBaseId(cell);
+                            boardCounts[id] = (boardCounts[id] || 0) + 1;
+                        }
+                    });
+                });
+    
+                ordersList.forEach((order, orderIndex) => {
+                    const orderDiv = document.createElement("div");
+                    orderDiv.className = "order";
+    
+                    const customerImg = document.createElement("img");
+                    customerImg.className = "customer";
+                    customerImg.src = `images/customer${order.customerPic}.png`;
+    
+                    const detailsDiv = document.createElement("div");
+                    detailsDiv.className = "order-details";
+    
+                    const itemsDiv = document.createElement("div");
+                    itemsDiv.className = "order-items";
+    
+                    let allAvailable = true;
+    
+                    const requiredCounts = {};
+    
+                    order.items.forEach(item => {
+                        const itemDiv = document.createElement("div");
+                        itemDiv.className = "order-item";
+    
+                        const img = document.createElement("img");
+                        img.src = `images/${item.Id}.png`;
+    
+                        itemDiv.appendChild(img);
+    
+                        requiredCounts[item.Id] = (requiredCounts[item.Id] || 0) + 1;
+    
+                        if (boardCounts[item.Id] >= requiredCounts[item.Id]) {
+                            const tick = document.createElement("img");
+                            tick.src = "images/tick.png";
+                            tick.className = "available-tick";
+                            itemDiv.appendChild(tick);
+                        } else {
+                            allAvailable = false;
+                        }
+    
+                        itemsDiv.appendChild(itemDiv);
+                    });
+    
+                    detailsDiv.appendChild(itemsDiv);
+    
+                    order.rewards.forEach(reward => {
+                        const rewardDiv = document.createElement("div");
+                        rewardDiv.className = "order-reward";
+    
+                        const img = document.createElement("img");
+    
+                        if (reward.category === "coin")
+                            img.src = "images/coin1.png";
+                        else if (reward.category === "energy") {
+                            energy += reward.value;
+                            localStorage.setItem("energy", energy);
+                        }
+                        const amount = document.createElement("span");
+                        amount.textContent = reward.value;
+    
+                        rewardDiv.appendChild(img);
+                        rewardDiv.appendChild(amount);
+    
+                        detailsDiv.appendChild(rewardDiv);
+                    });
+    
+                    if (allAvailable) {
+                        const serveBtn = document.createElement("button");
+                        serveBtn.className = "serve-button";
+                        serveBtn.textContent = "Serve";
+    
+                        serveBtn.dataset.orderIndex = orderIndex;
+                        detailsDiv.appendChild(serveBtn);
+                    }
+    
+                    orderDiv.appendChild(customerImg);
+                    orderDiv.appendChild(detailsDiv);
+    
+                    scrollable.appendChild(orderDiv);
+                });
+            }
+    
+            document.getElementById("scrollable").addEventListener("click", function(e) {
+    
+                const button = e.target.closest(".serve-button");
+    
+                if (!button) return;
+    
+                serveOrder(Number(button.dataset.orderIndex));
+    
+            });
+    
+            function serveOrder(orderIndex) {
+    
+                const order = ordersList[orderIndex];
+    
+                if (!order) return;
+    
+                const availableItems = {};
+    
+                board.forEach((row, r) => {
+                    row.forEach((cell, c) => {
+    
+                        if (cell !== "" && locked[r][c] === 0) {
+                            const id = getBaseId(cell);
+    
+                            if (!availableItems[id])
+                                availableItems[id] = [];
+    
+                            availableItems[id].push({
+                                row: r,
+                                col: c
+                            });
+                        }
+    
+                    });
+                });
+    
+                for (const item of order.items) {
+    
+                    if (!availableItems[item.Id] || availableItems[item.Id].length === 0)
+                        return;
+    
+                    availableItems[item.Id].pop();
+                }
+    
+                order.items.forEach(item => {
+    
+                    const positions = [];
+    
+                    board.forEach((row, r) => {
+                        row.forEach((cell, c) => {
+    
+                            if (cell !== "" &&
+                                getBaseId(cell) === item.Id &&
+                                locked[r][c] === 0) {
+    
+                                positions.push({
+                                    row: r,
+                                    col: c
+                                });
+                            }
+    
+                        });
+                    });
+    
+                    if (positions.length > 0) {
+                        const pos = positions[0];
+                        board[pos.row][pos.col] = "";
+                    }
+    
+                });
+    
+                order.rewards.forEach(reward => {
+    
+                    if (reward.category === "coin")
+                        coins += reward.value;
+    
+                    else if (reward.category === "gem")
+                        gems += reward.value;
+    
+                    else if (reward.category === "energy")
+                        energy += reward.value;
+    
+                });
+    
+                playSound("coin");
+    
+                ordersList.splice(orderIndex, 1);
+                generateOrder();
+                refreshCanvas();
+            }
+    
+            function refreshCanvas() {
+    
+                const rect = canvas.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+    
+                const targetW = Math.round(rect.width * dpr);
+                const targetH = Math.round(rect.height * dpr);
+    
+                if (canvas.width !== targetW || canvas.height !== targetH) {
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                }
+    
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = "medium";
+    
+                const cellW = rect.width / cols;
+                const cellH = rect.height / rows;
+    
+                ctx.clearRect(0, 0, rect.width, rect.height);
+    
+                for (let r = 0; r < rows; r++) {
+    
+                    for (let c = 0; c < cols; c++) {
+    
+                        const x = c * cellW;
+                        const y = r * cellH;
+    
+                        ctx.fillStyle = "#eeff80";
+                        ctx.fillRect(x, y, cellW, cellH);
+    
+                        const content = getBaseId(board[r][c]);
+    
+                        if (content !== "") {
+    
+                            loadImage(content);
+    
+                            const img = images[content];
+    
+                            if (img && img.complete && img.naturalWidth > 0) {
+    
+                                ctx.drawImage(
+                                    img,
+                                    x,
+                                    y,
+                                    cellW,
+                                    cellH
+                                );
+                            }
+    
+                            if (items[content]?.usesEnergy === true) {
+    
+                                loadImage("energy")
+                                const energyImg = images["energy"];
+    
+                                if (energyImg && energyImg.complete && energyImg.naturalWidth > 0) {
+    
+                                    const iconSize = cellW / 3;
+                                    ctx.drawImage(
+                                        energyImg,
+                                        x + cellW - (iconSize),
+                                        y + cellH - (iconSize),
+                                        iconSize,
+                                        iconSize
+                                    );
+                                }
+                            }
+    
+                            const itemData = items[content];
+    
+                            if (itemData && itemData.level === maxLevelByCategory[itemData.category]) {
+    
+                                loadImage("max");
+    
+                                const maxImg = images["max"];
+    
+                                if (maxImg && maxImg.complete && maxImg.naturalWidth > 0) {
+    
+                                    const iconSize = cellW / 3;
+    
+                                    ctx.drawImage(
+                                        maxImg,
+                                        x,
+                                        y + cellH - iconSize,
+                                        iconSize,
+                                        iconSize
+                                    );
+                                }
+                            }
+    
+    
+    
+                        }
+    
+                        let isLocked = locked[r][c];
+    
+                        if (locked[r][c] != 0) {
+    
+                            loadImage("locked" + isLocked);
+    
+                            const img = images["locked" + isLocked];
+    
+                            if (img && img.complete && img.naturalWidth > 0) {
+    
+                                ctx.drawImage(
+                                    img,
+                                    x,
+                                    y,
+                                    cellW,
+                                    cellH
+                                );
+                            }
+    
+                        }
+    
+                        ctx.strokeStyle = "#895";
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x, y, cellW, cellH);
+                    }
+                }
+    
+                if (dragging && dragItem !== "") {
+    
+                    const img = images[getBaseId(dragItem)];
+    
+                    if (img && img.complete && img.naturalWidth > 0) {
+    
+                        ctx.drawImage(
+                            img,
+                            pointerX - cellW / 2,
+                            pointerY - cellH / 2,
+                            cellW,
+                            cellH
+                        );
+                    }
+    
+                }
+                energyAmount.innerHTML = energy;
+                coinAmount.innerHTML = coins;
+                gemAmount.innerHTML = gems;
+                if (!dragging) displayOrders();
+            }
+    
+    
+            function setCell(row, col, value) {
+    
+                if (row < 0 || row >= rows || col < 0 || col >= cols)
+                    return;
+    
+                board[row][col] = value;
+    
+                refreshCanvas();
+            }
+    
+    
+            function clearBoard() {
+    
+                for (let r = 0; r < rows; r++) {
+    
+                    for (let c = 0; c < cols; c++) {
+    
+                        board[r][c] = "";
+                    }
+                }
+    
+                refreshCanvas();
+            }
+    
+            function generateOrder() {
+    
+                const availableItems = itemsData.filter(item => item.orderable === true);
+    
+                if (availableItems.length === 0) return;
+    
+                const itemCount = Math.floor(Math.random() * Math.min(3, availableItems.length)) + 1;
+    
+                const orderItems = [];
+                const remainingItems = [...availableItems];
+    
+                for (let i = 0; i < itemCount; i++) {
+    
+                    const randomIndex = Math.floor(Math.random() * remainingItems.length);
+                    const selectedItem = remainingItems.splice(randomIndex, 1)[0];
+    
+                    orderItems.push({
+                        Id: selectedItem.Id
+                    });
+                }
+    
+                const rewardValue = orderItems.reduce((total, item) => {
+                    return total + items[item.Id].level * 5;
+                }, 0);
+    
+                const newOrder = {
+                    Id: Date.now(),
+                    customerPic: Math.floor(Math.random() * 8) + 1,
+                    items: orderItems,
+                    rewards: [{
+                        category: "coin",
+                        value: rewardValue
+                    }]
+                };
+    
+                ordersList.push(newOrder);
+            }
+    
+    
+            canvas.addEventListener("pointerdown", function(e) {
+    
+                if (dragging) return;
+    
+                const rect = canvas.getBoundingClientRect();
+    
+                pointerX = e.clientX - rect.left;
+                pointerY = e.clientY - rect.top;
+    
+                const cell = getCell(pointerX, pointerY);
+    
+                if (!cell) return;
+    
+                const item = board[cell.row][cell.col];
+                if (locked[cell.row][cell.col] !== 0) return;
+    
+                if (item === "") return;
+    
+                dragging = true;
+    
+                dragItem = item;
+    
+                startRow = cell.row;
+                startCol = cell.col;
+    
+                board[startRow][startCol] = "";
+    
+                canvas.setPointerCapture(e.pointerId);
+    
+                refreshCanvas();
+            });
+    
+            function getDispensedItem(itemId) {
+                itemId = getBaseId(itemId);
+                const item = items[itemId];
+    
+                if (!item || !item.dispenses || item.dispenses.length === 0)
+                    return null;
+    
+                const random = Math.random();
+                let cumulativeProbability = 0;
+    
+                for (const output of item.dispenses) {
+                    cumulativeProbability += output.probability;
+    
+                    if (random < cumulativeProbability) {
+                        const dispensedItem = items[output.Id];
+    
+                        if (dispensedItem && dispensedItem.removeAfter !== undefined)
+                            return output.Id + ":" + dispensedItem.removeAfter;
+    
+                        return output.Id;
+                    }
+                }
+    
+                return null;
+    
+            }
+    
+            function getBaseId(id) {
+                return id.split(":")[0];
+            }
+    
+            function getUsesLeft(id) {
+                const parts = id.split(":");
+                return parts.length > 1 ? Number(parts[1]) : null;
+            }
+    
+            canvas.addEventListener("click", function(e) {
+    
+                const rect = canvas.getBoundingClientRect();
+    
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+    
+                const cell = getCell(x, y);
+    
+                if (!cell) return;
+    
+                const originalId = board[cell.row][cell.col];
+                if (locked[cell.row][cell.col] !== 0) return;
+    
+                if (!originalId) return;
+    
+                const clickedItem = getBaseId(originalId);
+                const usesLeft = getUsesLeft(originalId);
+    
+                const itemData = items[clickedItem];
+    
+                if (!itemData || !itemData.dispenses) return;
+    
+                const newItemId = getDispensedItem(clickedItem);
+    
+                if (!newItemId) return;
+    
+                if (itemData.usesEnergy === true && energy < 1) {
+                    if (confirm("Out of energy. Refill energy for 10 gems?")) {
+                        if (gems >= 10) {
+                            gems -= 10;
+                            energy = 100;
+                            localStorage.setItem("energy", energy);
+                        } else {
+                            alert("Out of gems.");
+                            return;
+                        }
+                    } else {
+                        return;
+                    }
+                }
+    
+                let cellFound = false;
+    
+                for (let i = 0; i < 9; i++) {
+                    if (cellFound) break;
+    
+                    for (let j = 0; j < 7; j++) {
+    
+                        if (board[i][j] == "" && locked[i][j] == 0) {
+    
+                            if (itemData.usesEnergy === true) {
+                                energy--;
+                                localStorage.setItem("energy", energy);
+                            }
+                            if (usesLeft !== null) {
+                                if (usesLeft == 1)
+                                    board[cell.row][cell.col] = "";
+                                else if (usesLeft != -1)
+                                    board[cell.row][cell.col] = clickedItem + ":" + (usesLeft - 1);
+                            }
+    
+                            setCell(i, j, newItemId);
+                            playSound("dispense");
+                            cellFound = true;
+                            break;
+                        }
+                    }
+                }
+    
+                if (!cellFound) alert("Board is full!");
+    
+            });
+    
+            canvas.addEventListener("dblclick", function(e) {
+    
+                const rect = canvas.getBoundingClientRect();
+    
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+    
+                const cell = getCell(x, y);
+    
+                if (!cell) return;
+    
+                const {
+                    row,
+                    col
+                } = cell;
+    
+                if (locked[row][col] !== 0) return;
+    
+                const itemId = getBaseId(board[row][col]);
+                const item = items[itemId];
+    
+                if (!item) return;
+    
+                if (item.category === "coin") {
+                    coins += item.value;
+                    playSound("coin");
+                } else if (item.category === "gem") {
+                    gems += item.value;
+                    playSound("coin");
+                } else {
+                    return;
+                }
+    
+                board[row][col] = "";
+    
+                refreshCanvas();
+    
+            });
+    
+            canvas.addEventListener("pointermove", function(e) {
+    
+                if (!dragging) return;
+    
+                const rect = canvas.getBoundingClientRect();
+    
+                pointerX = e.clientX - rect.left;
+                pointerY = e.clientY - rect.top;
+    
+                refreshCanvas();
+            });
+    
+            function incrMerged(str) {
+                const baseId = getBaseId(str);
+    
+                const match = baseId.match(/^(.*?)(\d+)$/);
+                if (!match) return baseId;
+    
+                const nextNum = parseInt(match[2], 10) + 1;
+                const nextId = match[1] + String(nextNum).padStart(match[2].length, '0');
+    
+                const resItem = items[nextId];
+    
+                if (resItem && resItem.removeAfter !== undefined)
+                    return nextId + ":" + resItem.removeAfter;
+    
+                return nextId;
+            }
+    
+            function canMerge(id) {
+                const item = items[id];
+    
+                if (!item) return false;
+    
+                return item.level < maxLevelByCategory[item.category];
+            }
+    
+            canvas.addEventListener("pointerup", function(e) {
+    
+                if (!dragging) return;
+    
+                const rect = canvas.getBoundingClientRect();
+    
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+    
+                const target = getCell(x, y);
+    
+                if (target) {
+    
+                    const targetItem = board[target.row][target.col];
+    
+                    if (locked[target.row][target.col] == 2) {
+                        board[startRow][startCol] = dragItem;
+                    } else if (target.row === startRow && target.col === startCol) {
+    
+                        board[startRow][startCol] = dragItem;
+                    } else if (getBaseId(dragItem) === getBaseId(targetItem) && targetItem !== "" && canMerge(getBaseId(targetItem))) {
+    
+                        board[startRow][startCol] = "";
+                        board[target.row][target.col] = incrMerged(targetItem);
+                        playSound("merge");
+                        if (locked[target.row][target.col] === 1) locked[target.row][target.col] = 0;
+    
+                        if (locked[target.row + 1]?.[target.col] === 2) locked[target.row + 1][target.col] = 1;
+                        if (locked[target.row - 1]?.[target.col] === 2) locked[target.row - 1][target.col] = 1;
+                        if (locked[target.row]?.[target.col + 1] === 2) locked[target.row][target.col + 1] = 1;
+                        if (locked[target.row]?.[target.col - 1] === 2) locked[target.row][target.col - 1] = 1;
+    
+                    } else if (locked[target.row][target.col] == 0) {
+    
+                        board[target.row][target.col] = dragItem;
+                        board[startRow][startCol] = targetItem;
+                    } else {
+    
+                        board[startRow][startCol] = dragItem;
+                    }
+    
+                } else {
+    
+                    board[startRow][startCol] = dragItem;
+                }
+    
+                dragging = false;
+                dragItem = "";
+    
+                startRow = -1;
+                startCol = -1;
+    
+                refreshCanvas();
+            });
+    
+            canvas.addEventListener("pointercancel", function() {
+    
+                if (!dragging) return;
+    
+                board[startRow][startCol] = dragItem;
+    
+                dragging = false;
+                dragItem = "";
+    
+                startRow = -1;
+                startCol = -1;
+    
+                refreshCanvas();
+            });
+    
+            refreshCanvas();
+    
+            window.addEventListener("resize", refreshCanvas);
+    
+            setCell(7, 6, "paper3");
+            setCell(6, 6, "paper2");
+            setCell(8, 1, "coin1");
+            setCell(7, 0, "paper4");
+            setCell(8, 0, "paper5");
+            setCell(6, 0, "paper1");
+            setCell(4, 2, "chest1:6");
+            setCell(4, 6, "clipboard2");
+            setCell(8, 2, "clipboard2");
+            setCell(7, 5, "coin1");
+            setCell(7, 1, "coin2");
+            setCell(8, 4, "gem1");
+            setCell(8, 5, "gem1");
+            setCell(8, 6, "gem2");
+        </script>
+    </body>
+</html>
